@@ -8,6 +8,7 @@ Integra GPT-4o + Whisper + Vision para análise completa.
 
 import os
 import logging
+from agents.router import rotear, chamar_claude, chamar_gpt, transcrever_audio_whisper, analisar_imagem_gpt_vision
 import json
 import httpx
 from typing import Optional, Dict, Any, Tuple
@@ -404,22 +405,11 @@ def gerar_resumo_conversa(historico: list, dados_lead: Dict) -> str:
             for msg in historico[-20:]
         ])
 
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": "Você é um analista de CRM. Gere um resumo executivo conciso (máximo 3 linhas) de uma conversa de vendas, destacando: interesse do cliente, objeções identificadas e próximo passo recomendado."
-                },
-                {
-                    "role": "user",
-                    "content": f"Lead: {dados_lead.get('nome', 'N/A')} | Bairro: {dados_lead.get('bairro', 'N/A')}\n\nConversa:\n{historico_texto}"
-                }
-            ],
-            max_tokens=200
+        return rotear(
+            "resumo",
+            f"Lead: {dados_lead.get('nome', 'N/A')} | Bairro: {dados_lead.get('bairro', 'N/A')}\n\nConversa:\n{historico_texto}",
+            contexto=dados_lead
         )
-
-        return response.choices[0].message.content.strip()
 
     except Exception as e:
         logger.error(f"[TALINE] Erro ao gerar resumo: {e}")

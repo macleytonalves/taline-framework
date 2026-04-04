@@ -34,15 +34,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("taline.main")
 
-from integrations.notion_sync import registrar_interacao_timeline,\
-     (
-    buscar_lead_por_telefone,
-    criar_lead_novo,
-    atualizar_lead,
-    marcar_lead_qualificado,
-    marcar_lead_aborrecido,
-    ler_configuracoes_cabine
-)
+from integrations.notion_sync import registrar_interacao_timeline, buscar_lead_por_telefone, criar_lead_novo, atualizar_lead, marcar_lead_qualificado, marcar_lead_aborrecido, ler_configuracoes_cabine
 from integrations.botconversa import (
     processar_webhook,
     enviar_mensagem_texto,
