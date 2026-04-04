@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 # ============================================================
 client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 MODEL        = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")  # conversas rápidas
-MODEL_VISION = os.environ.get("OPENAI_MODEL_VISION", "gpt-4o")       # análise de imagem
+MODEL_VISION = os.environ.get("OPENAI_MODEL_VISION", "gpt-4o-mini")       # análise de imagem
 
 # ============================================================
 # SYSTEM PROMPT — PERSONALIDADE DA TALINE
@@ -298,6 +298,18 @@ def analisar_foto_ambiente(url_imagem: str, nome_lead: str = "") -> Dict:
     Analisa foto de ambiente via GPT-4o Vision com leitura socioeconômica completa.
     Retorna análise detalhada para qualificação do lead e sugestão de resposta.
     """
+    # [FIX3] Validar URL antes de chamar Vision API
+    if not url_imagem or not isinstance(url_imagem, str):
+        logger.warning("[TALINE] URL de imagem ausente ou inválida")
+        return {"observacoes": "Sem imagem", "score_potencial": 50, "comentario_consultor": "", "ambiente": "desconhecido", "padrao_socioeconomico": "N/A"}
+    if not url_imagem.startswith(('http://', 'https://')):
+        logger.warning(f"[TALINE] URL não HTTP: {url_imagem[:80]}")
+        return {"observacoes": "URL inválida", "score_potencial": 50, "comentario_consultor": "", "ambiente": "desconhecido", "padrao_socioeconomico": "N/A"}
+    blocked = ['nip.io/audio/', 'example.com', '/audio/test', 'localhost', '127.0.0.1', 'test.jpg']
+    if any(b in url_imagem for b in blocked):
+        logger.warning(f"[TALINE] URL bloqueada (não é imagem real): {url_imagem[:80]}")
+        return {"observacoes": "URL não é imagem", "score_potencial": 50, "comentario_consultor": "", "ambiente": "desconhecido", "padrao_socioeconomico": "N/A"}
+
     try:
         prompt = """Você é um especialista em análise de ambientes residenciais para uma empresa de móveis planejados premium.
 Analise esta foto com precisão técnica e retorne um JSON com as seguintes informações:

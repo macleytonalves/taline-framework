@@ -1,3 +1,4 @@
+import time
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -33,7 +34,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("taline.main")
 
-from integrations.notion_sync import (
+from integrations.notion_sync import registrar_interacao_timeline,\
+     (
     buscar_lead_por_telefone,
     criar_lead_novo,
     atualizar_lead,
@@ -224,7 +226,8 @@ async def processar_mensagem_webhook(payload: Dict):
 
         # ── CONFIRMAÇÃO IMEDIATA: lead percebe que foi lido ───────────────
         confirmacoes = ["👀", "✍️", "🔍"]
-        enviar_mensagem_texto(telefone, random.choice(confirmacoes), nome)
+        # [FIX2] DESATIVADO: envio duplo pre-GPT
+        # enviar_mensagem_texto(telefone, random.choice(confirmacoes), nome)
 
         dados_lead = buscar_lead_por_telefone(telefone)
 
@@ -247,7 +250,8 @@ async def processar_mensagem_webhook(payload: Dict):
 
             if texto_transcrito:
                 texto_para_processar = f"[Áudio transcrito]: {texto_transcrito}"
-                await enviar_confirmacao_audio(telefone, nome)
+        # [FIX2] DESATIVADO: confirmacao pre-audio
+        # await enviar_confirmacao_audio(telefone, nome)
 
                 # ✅ NOVO: Salvar transcrição no card do Notion
                 if dados_lead:

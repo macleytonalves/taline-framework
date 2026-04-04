@@ -336,6 +336,71 @@ def verificar_focco_projetos() -> List[Dict]:
         return []
 
 
+
+
+def registrar_interacao_timeline(page_id: str, mensagem_lead: str, resposta_taline: str, dados_analise: dict) -> bool:
+    """Registra cada interação como um comentário no card do Notion (cria timeline)."""
+    try:
+        from datetime import datetime
+        import pytz
+        BELEM_TZ = pytz.timezone("America/Belem")
+        agora = datetime.now(BELEM_TZ).strftime("%d/%m/%Y %H:%M")
+
+        score = dados_analise.get("score_ia", "?")
+        perfil = dados_analise.get("perfil_disc", "")
+        acao = dados_analise.get("acao_comercial", "")
+        fase = dados_analise.get("fase_lead", "")
+
+        # Montar texto do comentário
+        linhas = [
+            f"📅 {agora}",
+            f"",
+            f"👤 Lead: {mensagem_lead[:300]}",
+            f"",
+            f"🤖 Taline: {resposta_taline[:400]}",
+            f"",
+            f"📊 Score: {score} | Perfil: {perfil} | Fase: {fase}",
+        ]
+        if acao:
+            linhas.append(f"🎯 Ação: {acao}")
+
+        texto = "\n".join(linhas)
+
+        notion.comments.create(
+            parent={"page_id": page_id},
+            rich_text=[{"type": "text", "text": {"content": texto[:2000]}}]
+        )
+        logger.info(f"[NOTION] Timeline registrada para {page_id}")
+        return True
+
+    except Exception as e:
+        # Se comentários falharem, tenta adicionar bloco no corpo
+        try:
+            from datetime import datetime
+            import pytz
+            BELEM_TZ = pytz.timezone("America/Belem")
+            agora = datetime.now(BELEM_TZ).strftime("%d/%m/%Y %H:%M")
+            score = dados_analise.get("score_ia", "?")
+            texto = f"[{agora}] Lead: {mensagem_lead[:200]} | Taline: {resposta_taline[:300]} | Score: {score}"
+            notion.blocks.children.append(
+                block_id=page_id,
+                children=[{
+                    "object": "block",
+                    "type": "callout",
+                    "callout": {
+                        "rich_text": [{"type": "text", "text": {"content": texto[:2000]}}],
+                        "icon": {"type": "emoji", "emoji": "💬"},
+                        "color": "blue_background"
+                    }
+                }]
+            )
+            logger.info(f"[NOTION] Timeline registrada (bloco) para {page_id}")
+            return True
+        except Exception as e2:
+            logger.error(f"[NOTION] Erro ao registrar timeline: {e2}")
+            return False
+
+
 if __name__ == "__main__":
     # Teste rápido
     logging.basicConfig(level=logging.INFO)
