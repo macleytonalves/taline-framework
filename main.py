@@ -161,6 +161,7 @@ async def webhook_botconversa(request: Request, background_tasks: BackgroundTask
             payload = {}
         if payload is None:
             payload = {}
+        logger.info(f"[WEBHOOK] HEADERS COMPLETOS: {dict(request.headers)}")
         logger.info(f"[WEBHOOK] Payload recebido: {json.dumps(payload)[:200]}")
         # ── PATCH: enriquecer payload com headers quando BotConversa nao interpola variaveis ──
         headers = dict(request.headers)
@@ -194,7 +195,74 @@ async def webhook_botconversa(request: Request, background_tasks: BackgroundTask
             payload["image_url"] = media_url_header
             payload["tipo"] = "imagem"
             logger.info(f"[WEBHOOK] Imagem detectada via header: {media_url_header[:100]}")
-        logger.info(f"[WEBHOOK] Payload enriquecido: tel={payload.get('telefone')}, nome={payload.get('nome')}, msg={str(payload.get('mensagem',''))[:60]}, img={str(payload.get('image_url',''))[:60]}")
+        # Fallback: ler query parameters da URL (BotConversa substitui variaveis na URL)
+        query_params = dict(request.query_params)
+        if query_params:
+            if (not payload.get("telefone") or "{{" in str(payload.get("telefone", ""))) and query_params.get("phone"):
+                payload["telefone"] = query_params["phone"]
+                logger.info(f"[WEBHOOK] Telefone extraido da URL: {query_params['phone']}")
+            if (not payload.get("mensagem") or "{{" in str(payload.get("mensagem", ""))) and query_params.get("msg"):
+                payload["mensagem"] = query_params["msg"]
+                payload["body"] = query_params["msg"]
+                logger.info(f"[WEBHOOK] Mensagem extraida da URL: {query_params['msg'][:80]}")
+            if (not payload.get("subscriber_id") or "{{" in str(payload.get("subscriber_id", ""))) and query_params.get("sub_id"):
+                payload["subscriber_id"] = query_params["sub_id"]
+            if (not payload.get("nome") or "{{" in str(payload.get("nome", ""))) and query_params.get("name"):
+                payload["nome"] = query_params["name"]
+                # Fallback: ler query parameters da URL (BotConversa substitui variaveis na URL)
+        query_params = dict(request.query_params)
+        if query_params:
+            if (not payload.get("telefone") or "{{" in str(payload.get("telefone", ""))) and query_params.get("phone"):
+                payload["telefone"] = query_params["phone"]
+                logger.info(f"[WEBHOOK] Telefone extraido da URL: {query_params['phone']}")
+            if (not payload.get("mensagem") or "{{" in str(payload.get("mensagem", ""))) and query_params.get("msg"):
+                payload["mensagem"] = query_params["msg"]
+                payload["body"] = query_params["msg"]
+            if (not payload.get("subscriber_id") or "{{" in str(payload.get("subscriber_id", ""))) and query_params.get("sub_id"):
+                payload["subscriber_id"] = query_params["sub_id"]
+            if (not payload.get("nome") or "{{" in str(payload.get("nome", ""))) and query_params.get("name"):
+                payload["nome"] = query_params["name"]
+                # ÚLTIMO FALLBACK: buscar subscriber mais recente via API do BotConversa
+        telefone_atual = payload.get("telefone", "")
+        if not telefone_atual or "{{" in str(telefone_atual):
+            try:
+                import httpx as _httpx
+                _bc_key = os.getenv("BOTCONVERSA_API_KEY", "")
+                if _bc_key:
+                    _r = _httpx.get(
+                        "https://backend.botconversa.com.br/api/v1/webhook/subscribers/?ordering=-last_contact&page_size=1",
+                        headers={"api-key": _bc_key},
+                        timeout=5
+                    )
+                    if _r.status_code == 200:
+                        _all_subs = _r.json().get("results", [])
+                        # Prefere subscriber com tag "aguardando_ia"; senao pega quem respondemos ha mais tempo
+                        _subs_pendentes = [s for s in _all_subs if any((t.get("name") if isinstance(t, dict) else str(t)) == "aguardando_ia" for t in s.get("tags", []))]
+                        _subs = _subs_pendentes if _subs_pendentes else _all_subs
+                        if _subs:
+                            _s = _subs[0]
+                            _phone = _s.get("phone", "").replace("+", "")
+                            payload["telefone"] = _phone
+                            if not payload.get("nome") or "{{" in str(payload.get("nome", "")):
+                                payload["nome"] = _s.get("first_name", "")
+                            if not payload.get("subscriber_id") or "{{" in str(payload.get("subscriber_id", "")):
+                                payload["subscriber_id"] = str(_s.get("id", ""))
+                            _vars = _s.get("variables", {})
+                            if _vars.get("ultima_msg") and "{{" not in str(_vars.get("ultima_msg", "")):
+                                payload["mensagem"] = _vars["ultima_msg"]
+                            logger.info(f"[WEBHOOK] BC API fallback: tel={_phone}, nome={payload.get('nome')}")
+                            # Remove tag aguardando_ia imediatamente apos identificar
+                            try:
+                                _httpx.delete(
+                                    f"https://backend.botconversa.com.br/api/v1/webhook/subscriber/{_s['id']}/tags/16941399/",
+                                    headers={"api-key": _bc_key}, timeout=5
+                                )
+                                logger.info(f"[WEBHOOK] Tag aguardando_ia removida do subscriber {_s['id']}")
+                            except Exception:
+                                pass
+            except Exception as _e:
+                logger.error(f"[WEBHOOK] Erro BC API fallback: {_e}")
+                logger.info(f"[WEBHOOK] Payload enriquecido: tel={payload.get('telefone')}, nome={payload.get('nome')}, msg={str(payload.get('mensagem',''))[:60]}, img={str(payload.get('image_url',''))[:60]}")
         background_tasks.add_task(processar_mensagem_webhook, payload)
         return JSONResponse({"status": "ok", "message": "Processando"}, status_code=200)
     except Exception as e:
